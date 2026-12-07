@@ -1,3 +1,4 @@
+import { DynamoDBDocumentClient } from "@aws-sdk/lib-dynamodb";
 import {
   CreateTableCommand,
   DescribeTableCommand,
@@ -70,4 +71,9 @@ export async function ensureTable(client: DynamoDBClient, tableName: string, log
 /** Cheap reachability check used by /v1/health. */
 export async function pingTable(client: DynamoDBClient, tableName: string): Promise<void> {
   await client.send(new DescribeTableCommand({ TableName: tableName }));
+}
+
+/** Document client used by ElectroDB. Optional fields inside maps may be undefined: drop them instead of failing. */
+export function createDocumentClient(client: DynamoDBClient): DynamoDBDocumentClient {
+  return DynamoDBDocumentClient.from(client, { marshallOptions: { removeUndefinedValues: true, convertClassInstanceToMap: true } });
 }

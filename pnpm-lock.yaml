@@ -23,12 +23,18 @@ importers:
       '@aws-sdk/client-dynamodb':
         specifier: ^3.1185.0
         version: 3.1185.0
+      '@aws-sdk/lib-dynamodb':
+        specifier: ^3.1185.0
+        version: 3.1185.0(@aws-sdk/client-dynamodb@3.1185.0)
       '@hono/node-server':
         specifier: ^2.1.11
         version: 2.1.11(hono@4.13.23)
       '@logbridge/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      electrodb:
+        specifier: ^3.9.3
+        version: 3.9.3(@aws-sdk/client-dynamodb@3.1185.0)
       hono:
         specifier: ^4.13.23
         version: 4.13.23
@@ -108,6 +114,12 @@ packages:
     resolution: {integrity: sha512-8q1ICxcDjHId3bBryuu/j+1L9y5/3uQnwzLDt5j2ElcjZSoWmFtymdJy7OjLrluSMe0Z4mq5bcH4fxBXvlEHfw==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/lib-dynamodb@3.1185.0':
+    resolution: {integrity: sha512-RPu94oPPT+HXE2qVMLt8x0C6HVLcS+Vptw4JB7uOzqFdn9qh7PFPgYvFKX+Awn6k5Z8gA/gqjmfizdI/LOx34g==}
+    engines: {node: '>=20.0.0'}
+    peerDependencies:
+      '@aws-sdk/client-dynamodb': ^3.1185.0
+
   '@aws-sdk/middleware-endpoint-discovery@3.972.41':
     resolution: {integrity: sha512-gAeM7sL4ugwLvZ57WDrZZLY7abW9aNZ8eUt7s0xusObIS+qc+FbpyFFeWa5g0LjtEd/9LPsJ1S04/TVMI3gqBg==}
     engines: {node: '>=20.0.0'}
@@ -127,6 +139,12 @@ packages:
   '@aws-sdk/types@3.975.2':
     resolution: {integrity: sha512-i5x3rnVFwM3ILVRDwCYDEFME/ij1peaqXyS0QiQprTMlUSkjIDp/YQ54KvUkKSjowovJstHVkqafog25RzfTTg==}
     engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/util-dynamodb@3.996.9':
+    resolution: {integrity: sha512-16x2tRvl7OYpZ0W/DdFJieFriD13+RvuRBDbe5sj/tCEfK86HSGd7I2s5j0ivz8p6KWGkS+5wKRO9OliJkjUOQ==}
+    engines: {node: '>=20.0.0'}
+    peerDependencies:
+      '@aws-sdk/client-dynamodb': ^3.1111.0
 
   '@aws-sdk/xml-builder@3.972.44':
     resolution: {integrity: sha512-X3QR1tGXXyvaN3KXkFK+B6w9z26E7aiZsqleqCI6jY9g2Byajrindz8ogVvpfgsrBbmM5myvaWZmFSbtIImBIQ==}
@@ -483,6 +501,9 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
+  electrodb@3.9.3:
+    resolution: {integrity: sha512-7RGiQt1mXunlhswzLW3wEwXdlIv2x32FzifOoJfyHFiyIrvRoUmfe69xIpoiOysHN4N/RKdxFQ53FlFA2nPQDA==}
+
   es-module-lexer@2.3.2:
     resolution: {integrity: sha512-poHGpORABojJJucnV9KbOavETW8lBVnphkW77ER5/BQ5Fz7oXSoCNek7IH3vR5nRjdsEz926ibFYX8KtLQmdyw==}
 
@@ -515,6 +536,9 @@ packages:
   hono@4.13.23:
     resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
     engines: {node: '>=16.9.0'}
+
+  jsonschema@1.5.0:
+    resolution: {integrity: sha512-K+A9hhqbn0f3pJX17Q/7H6yQfD/5OXgdrR5UE12gMXCiN9D5Xq2o5mddV2QEcX/bjla99ASsAAQUyMCCRWAEhw==}
 
   lightningcss-android-arm64@1.33.0:
     resolution: {integrity: sha512-gEpRTalKdosp4Bb8qWtc2iOgE5SeIHlpS1up9bFq2wAyYhl1UdTObYiHe98zEM9SQvSoqQZ1IQD0JNpg3Ml5pg==}
@@ -937,6 +961,15 @@ snapshots:
       mnemonist: 0.38.3
       tslib: 2.9.1
 
+  '@aws-sdk/lib-dynamodb@3.1185.0(@aws-sdk/client-dynamodb@3.1185.0)':
+    dependencies:
+      '@aws-sdk/client-dynamodb': 3.1185.0
+      '@aws-sdk/core': 3.981.3
+      '@aws-sdk/util-dynamodb': 3.996.9(@aws-sdk/client-dynamodb@3.1185.0)
+      '@smithy/core': 3.42.0
+      '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
   '@aws-sdk/middleware-endpoint-discovery@3.972.41':
     dependencies:
       '@aws-sdk/endpoint-cache': 3.972.11
@@ -975,6 +1008,11 @@ snapshots:
   '@aws-sdk/types@3.975.2':
     dependencies:
       '@smithy/types': 4.21.0
+      tslib: 2.9.1
+
+  '@aws-sdk/util-dynamodb@3.996.9(@aws-sdk/client-dynamodb@3.1185.0)':
+    dependencies:
+      '@aws-sdk/client-dynamodb': 3.1185.0
       tslib: 2.9.1
 
   '@aws-sdk/xml-builder@3.972.44':
@@ -1200,6 +1238,14 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
+  electrodb@3.9.3(@aws-sdk/client-dynamodb@3.1185.0):
+    dependencies:
+      '@aws-sdk/lib-dynamodb': 3.1185.0(@aws-sdk/client-dynamodb@3.1185.0)
+      '@aws-sdk/util-dynamodb': 3.996.9(@aws-sdk/client-dynamodb@3.1185.0)
+      jsonschema: 1.5.0
+    transitivePeerDependencies:
+      - '@aws-sdk/client-dynamodb'
+
   es-module-lexer@2.3.2: {}
 
   esbuild@0.28.2:
@@ -1245,6 +1291,8 @@ snapshots:
     optional: true
 
   hono@4.13.23: {}
+
+  jsonschema@1.5.0: {}
 
   lightningcss-android-arm64@1.33.0:
     optional: true

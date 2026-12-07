@@ -1,8 +1,15 @@
+import { randomBytes } from "node:crypto";
 import { serve } from "@hono/node-server";
+
 import { createApp } from "./app.ts";
+import { DevJwtAuthProvider } from "./auth.ts";
 import { loadConfig } from "./config.ts";
-import { createDynamoClient, ensureTable, pingTable } from "./db/dynamo.ts";
+import { createDocumentClient, createDynamoClient, ensureTable, pingTable } from "./db/dynamo.ts";
+import { createEntities } from "./db/entities.ts";
 import { createLogger } from "./logger.ts";
+import { createServices } from "./services/services.ts";
+import { systemClock } from "./util.ts";
+import { mountMcp } from "./mcp/server.ts";
 
 const config = loadConfig();
 const log = createLogger(config.LOG_LEVEL, { service: "logbridge-api" });
@@ -22,9 +29,27 @@ if (config.DYNAMODB_AUTO_CREATE) {
   }
 }
 
+const jwtSecret = config.JWT_SECRET ?? randomBytes(32).toString("hex");
+if (!config.JWT_SECRET) log.warn("JWT_SECRET not set; generated a random one (sign-ins reset on restart)");
+
+const entities = createEntities({ client: createDocumentClient(dynamo), table: config.DYNAMODB_TABLE });
+const services = createServices({
+  db: entities,
+  clock: systemClock,
+  log,
+  auth: new DevJwtAuthProvider(jwtSecret),
+  agentApiUrl: config.AGENT_API_URL,
+  agentImage: config.AGENT_IMAGE,
+});
+
 const app = createApp({
   log,
   healthChecks: [{ name: "dynamodb", check: () => pingTable(dynamo, config.DYNAMODB_TABLE) }],
+  services,
+  allowedOrigins: config.ALLOWED_ORIGINS,
+  devLogin: config.DEV_LOGIN,
+  tokenRateLimit: config.TOKEN_RATE_LIMIT_PER_MIN,
+  mount: (a, limiter) => mountMcp(a, { services, limiter, log, db: entities }),
 });
 
 const server = serve({ fetch: app.fetch, port: config.PORT, hostname: "0.0.0.0" }, (info) => {

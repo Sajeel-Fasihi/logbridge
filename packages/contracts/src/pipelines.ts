@@ -39,8 +39,11 @@ export type PipelineInput = z.infer<typeof PipelineInput>;
 
 export const Pipeline = PipelineInput.extend({
   id: PipelineId,
+  /** The agent that runs this pipeline (the source connection's agent). */
+  agentId: z.string(),
   desiredState: PipelineDesiredState,
   status: PipelineStatus,
+  statusMessage: z.string().optional(),
   /** Incremented on every config change so the agent can detect updates cheaply. */
   configVersion: z.number().int().min(1),
   createdAt: IsoDateTime,
