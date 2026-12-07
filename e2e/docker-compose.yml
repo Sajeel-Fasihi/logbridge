@@ -1,0 +1,121 @@
+name: logbridge
+
+# Local week-1 stack. All credentials here are throwaway dev values for containers on this machine only;
+# override them via a git-ignored .env next to compose.yaml (see .env.example).
+
+services:
+  postgres-source:
+    image: postgres:16
+    command:
+      - postgres
+      - -c
+      - wal_level=logical
+      - -c
+      - max_replication_slots=10
+      - -c
+      - max_wal_senders=10
+    environment:
+      POSTGRES_DB: shop
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_SOURCE_ADMIN_PASSWORD:-postgres}
+      LB_REPLICATOR_PASSWORD: ${PG_SOURCE_PASSWORD:-replicator}
+    ports: ["5433:5432"]
+    volumes:
+      - ./seed/postgres-source:/docker-entrypoint-initdb.d:ro
+      - pg-source-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d shop"]
+      interval: 5s
+      retries: 20
+
+  mysql-source:
+    image: mysql:8.4
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-row-image=FULL
+      - --gtid-mode=ON
+      - --enforce-gtid-consistency=ON
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: shop
+    ports: ["3307:3306"]
+    volumes:
+      - ./seed/mysql-source:/docker-entrypoint-initdb.d:ro
+      - mysql-source-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      retries: 30
+
+  postgres-target:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: warehouse
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${PG_TARGET_PASSWORD:-postgres}
+    ports: ["5434:5432"]
+    volumes:
+      - pg-target-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d warehouse"]
+      interval: 5s
+      retries: 20
+
+  dynamodb-local:
+    image: amazon/dynamodb-local:latest
+    command: ["-jar", "DynamoDBLocal.jar", "-sharedDb", "-dbPath", "/home/dynamodblocal/data"]
+    user: root
+    ports: ["8000:8000"]
+    volumes:
+      - dynamodb-data:/home/dynamodblocal/data
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "8025:8025" # web UI
+      - "1025:1025" # SMTP
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      PORT: "8787"
+      DYNAMODB_ENDPOINT: http://dynamodb-local:8000
+      DYNAMODB_TABLE: logbridge
+      DYNAMODB_AUTO_CREATE: "true"
+      AWS_REGION: us-east-1
+    ports: ["8787:8787"]
+    depends_on:
+      - dynamodb-local
+
+  agent:
+    build:
+      context: ../agent
+    environment:
+      LB_PIPELINE_ID: pipe_local0001
+      LB_SOURCE_TYPE: postgres
+      LB_SOURCE_HOST: postgres-source
+      LB_SOURCE_PORT: "5432"
+      LB_SOURCE_DATABASE: shop
+      LB_SOURCE_USER: lb_replicator
+      PG_SOURCE_PASSWORD: ${PG_SOURCE_PASSWORD:-replicator}
+      LB_SOURCE_PASSWORD_ENV: PG_SOURCE_PASSWORD
+      LB_TABLES: public.customers,public.products,public.orders
+      LB_BATCH_INTERVAL_SECONDS: "30"
+      LB_MAX_EVENTS_PER_BATCH: "50000"
+      LB_DATA_DIR: /data
+    volumes:
+      - agent-data:/data
+    depends_on:
+      postgres-source:
+        condition: service_healthy
+
+volumes:
+  pg-source-data:
+  mysql-source-data:
+  pg-target-data:
+  dynamodb-data:
+  agent-data:

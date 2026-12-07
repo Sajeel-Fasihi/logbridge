@@ -1,0 +1,28 @@
+node_modules/
+dist/
+coverage/
+*.log
+.DS_Store
+
+# secrets
+.env
+.env.*
+!.env.example
+*.p8
+*.pem
+
+# java / gradle
+agent/build/
+agent/.gradle/
+.gradle/
+*.class
+
+# local runtime data
+e2e/.data/
+data/
+
+# editor
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.claude/settings.local.json
