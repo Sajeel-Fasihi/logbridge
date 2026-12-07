@@ -1,3 +1,4 @@
 # `docker compose up` from the repo root starts the full local stack defined in e2e/docker-compose.yml.
+name: logbridge
 include:
   - e2e/docker-compose.yml

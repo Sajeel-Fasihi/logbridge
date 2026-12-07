@@ -41,6 +41,7 @@ changes, writing gzip NDJSON batch files plus a manifest per flush into the `age
 
 ```bash
 docker compose exec agent ls -R /data/batches
+bash e2e/smoke-capture.sh   # streams changes, restarts the agent, checks ordering + no replay
 ```
 
 ## Develop

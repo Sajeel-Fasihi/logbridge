@@ -249,14 +249,19 @@ connectors need a public HTTPS URL; use a temporary tunnel only for that test.
     pipelines, table state, metrics, errors, agent sync, change event, health) 9 tests; apps/api Hono app with
     /v1/health (DynamoDB check, 503 when degraded) + /v1/health/live, JSON logger, env config, DynamoDB table
     auto-create (pk/sk + gsi1, ttl) 6 tests; typecheck clean.
-  - Written, NOT yet compiled/run (no JDK 21 locally, Docker engine was down): agent/ (Debezium 3.7.1.Final
-    embedded, Postgres pgoutput, per-table Batcher -> gzip NDJSON + manifest per flush, offsets marked only after
-    the sink applies a flush), unit tests + Testcontainers IT (PostgresCaptureIT); compose stack
-    (compose.yaml -> e2e/docker-compose.yml) with seed SQL + publication `logbridge_pub` + role `lb_replicator`.
+  - Done + verified: agent/ (Debezium 3.7.1.Final embedded, Postgres pgoutput, per-table Batcher -> gzip NDJSON
+    + manifest per flush, offsets marked only after the sink applies a flush): 19 unit tests + PostgresCaptureIT
+    (Testcontainers) pass. `docker compose up --build` brings all 7 services up healthy (project name
+    `logbridge`); agent snapshots 6,200 seed rows then streams. `bash e2e/smoke-capture.sh` passes (srcPos keeps
+    increasing across an agent restart, no replay after a committed flush).
+  - No local JDK 21: build/test the agent in Docker, e.g.
+    `docker run --rm -v "$PWD/agent:/src" -v lb-gradle-cache:/home/gradle/.gradle -w /src gradle:9.9.3-jdk21-noble gradle test`;
+    integration tests additionally need `-v /var/run/docker.sock:/var/run/docker.sock
+    -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal -e TESTCONTAINERS_RYUK_DISABLED=true` and `gradle integrationTest`.
   - Decision: `_lb_src_pos` for Postgres = 20-digit lastCommitLsn + 20-digit change LSN (from source.sequence);
-    snapshot rows = 40 zeros. Verify in the Day 2 kill/restart test that lastCommitLsn is restored from offsets
-    after restart (if it were null, post-restart changes would sort below earlier ones).
+    snapshot rows = 40 zeros. Verified: lastCommitLsn is restored from offsets after restart. The very first
+    streamed transaction after a fresh snapshot has lastCommitLsn = 0, which is still above the snapshot's zeros.
   - Versions: Node 22 target (machine has 26), TypeScript 6.0.3, Zod 4, Hono 4.13, Vitest 5, JUnit 5.13,
     Testcontainers 2.0.5, Gradle image 9.9.3-jdk21.
-  - Next: start Docker, `docker compose up --build`, run agent unit + integration tests, fix compile issues;
-    then Day 2 (writers, Postgres->Postgres e2e, kill/restart test).
+  - Next: Day 2 (Postgres destination writer + Snowflake SQL generation plugged in as BatchSink,
+    Postgres -> postgres-target e2e with full compare, kill -9 mid-batch test).
