@@ -104,13 +104,25 @@ services:
       PG_SOURCE_PASSWORD: ${PG_SOURCE_PASSWORD:-replicator}
       LB_SOURCE_PASSWORD_ENV: PG_SOURCE_PASSWORD
       LB_TABLES: public.customers,public.products,public.orders
-      LB_BATCH_INTERVAL_SECONDS: "30"
-      LB_MAX_EVENTS_PER_BATCH: "50000"
+      LB_BATCH_INTERVAL_SECONDS: ${LB_BATCH_INTERVAL_SECONDS:-30}
+      LB_MAX_EVENTS_PER_BATCH: ${LB_MAX_EVENTS_PER_BATCH:-50000}
       LB_DATA_DIR: /data
+      LB_DEST_TYPE: postgres
+      LB_DEST_HOST: postgres-target
+      LB_DEST_PORT: "5432"
+      LB_DEST_DATABASE: warehouse
+      LB_DEST_USER: postgres
+      LB_DEST_SCHEMA: public
+      PG_TARGET_PASSWORD: ${PG_TARGET_PASSWORD:-postgres}
+      LB_DEST_PASSWORD_ENV: PG_TARGET_PASSWORD
+      LB_DELETE_MODE: hard
     volumes:
       - agent-data:/data
+    restart: unless-stopped
     depends_on:
       postgres-source:
+        condition: service_healthy
+      postgres-target:
         condition: service_healthy
 
 volumes:

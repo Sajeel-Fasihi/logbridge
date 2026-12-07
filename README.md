@@ -36,12 +36,21 @@ docker compose up --build
 | Mailpit | http://localhost:8025 |
 
 The agent snapshots `public.customers`, `public.products`, `public.orders` from the Postgres source, then streams
-changes, writing gzip NDJSON batch files plus a manifest per flush into the `agent-data` volume
-(`/data/batches/<pipeline>/...`). Inspect them with:
+changes into `postgres-target` (db `warehouse`, schema `public`). Each flush (every 30 s or 50k events) is applied
+in one transaction with a `_lb_src_pos`-guarded upsert/delete; source offsets are committed only afterwards.
+
+End-to-end checks (stack running):
 
 ```bash
-docker compose exec agent ls -R /data/batches
-bash e2e/smoke-capture.sh   # streams changes, restarts the agent, checks ordering + no replay
+pnpm --filter @logbridge/e2e compare --wait 120                       # full row-hash compare, source vs target
+pnpm --filter @logbridge/e2e workload --rate 10000 --minutes 30       # mixed insert/update/delete load
+pnpm --filter @logbridge/e2e kill-test --minutes 3 --kills 4 --rate 6000   # SIGKILL the agent under load, then compare
+```
+
+Snowflake connection check (once credentials exist; set the `LB_SF_*` variables, see `SnowflakeConfig.java`):
+
+```bash
+docker compose run --rm agent check-snowflake
 ```
 
 ## Develop
