@@ -39,6 +39,7 @@ public final class Batcher {
     private int total;
     private Instant oldest;
     private long flushSeq;
+    private boolean keepBatches = true;
 
     public Batcher(String pipelineId, Path dataDir, Duration interval, int maxEvents, BatchFileWriter writer, BatchSink sink, Clock clock) {
         this.pipelineId = pipelineId;
@@ -85,10 +86,25 @@ public final class Batcher {
         writeManifest(manifest);
         sink.apply(manifest);
         log.info("flushed {} events across {} tables (flush {})", total, files.size(), flushId);
+        if (!keepBatches) deleteFiles(manifest);
         buffers.clear();
         total = 0;
         oldest = null;
         return manifest;
+    }
+
+    /** Applied batches are no longer needed: a crash before the offset commit replays from the source, not from files. */
+    private void deleteFiles(BatchManifest manifest) {
+        try {
+            for (var f : manifest.files()) java.nio.file.Files.deleteIfExists(batchDir.resolve(f.path()));
+            java.nio.file.Files.deleteIfExists(batchDir.resolve("manifests").resolve(manifest.flushId() + ".json"));
+        } catch (IOException e) {
+            log.warn("could not delete applied batch files for flush {}", manifest.flushId(), e);
+        }
+    }
+
+    public void setKeepBatches(boolean keep) {
+        this.keepBatches = keep;
     }
 
     private void writeManifest(BatchManifest manifest) throws IOException {

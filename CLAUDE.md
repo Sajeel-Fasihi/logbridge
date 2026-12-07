@@ -263,5 +263,22 @@ connectors need a public HTTPS URL; use a temporary tunnel only for that test.
     streamed transaction after a fresh snapshot has lastCommitLsn = 0, which is still above the snapshot's zeros.
   - Versions: Node 22 target (machine has 26), TypeScript 6.0.3, Zod 4, Hono 4.13, Vitest 5, JUnit 5.13,
     Testcontainers 2.0.5, Gradle image 9.9.3-jdk21.
-  - Next: Day 2 (Postgres destination writer + Snowflake SQL generation plugged in as BatchSink,
-    Postgres -> postgres-target e2e with full compare, kill -9 mid-batch test).
+- 2026-12-08 (Day 2, local branch `day2-writers` on top of `day1-scaffold`; nothing pushed yet: pushing `main`
+  was blocked by the permission classifier, so Sajeel pushes `main` + branches himself or grants permission).
+  - Done + verified: agent/writer (TypeResolver -> destination-neutral ColumnType, ValueConverter to ISO/hex text,
+    newest-per-key dedup); PostgresWriter (COPY into temp stage -> change history -> upsert ON CONFLICT with
+    `_lb_src_pos` guard -> guarded hard delete or soft delete; one transaction per flush; auto add-column);
+    SnowflakeWriter + SnowflakeSql (PUT -> COPY INTO temp -> MERGE with QUALIFY latest-per-key; DDL/PUT/COPY run
+    before BEGIN because Snowflake DDL auto-commits; one stage folder per flush+table) and `check-snowflake`
+    command. Applied batch files are deleted (LB_KEEP_BATCHES=true keeps them). Debezium now propagates source
+    column types so NUMERIC(p,s) survives.
+  - Tests: agent 28 unit (incl. 18 SQL snapshot files in agent/src/test/resources/snapshots) + 5 integration
+    (PostgresCaptureIT, PostgresWriterIT: replays, hard/soft delete, change history, add column, atomic rollback).
+  - e2e package (`@logbridge/e2e`): compare.ts (full per-row md5 diff by PK), workload.ts (mixed changes at a
+    rate), kill-test.ts (SIGKILL agent under load, then compare). Results: snapshot 6,200 rows exact match;
+    kill-test 6k/min x 3 min x 4 kills PASS (17.2k changes); 10k/min x 2 min x 8 kills with 2 s batches PASS
+    (17.9k changes). Old e2e/smoke-capture.sh removed (batch files are now deleted after apply).
+  - Open: Snowflake table-stage quoting `@"DB"."SCHEMA"."%table"` and unbounded NUMERIC -> NUMBER(38,10) need
+    confirming in the live test. Snowflake soft-delete/history paths are snapshot-tested only.
+  - Next: Day 3 (API: orgs, tokens, agents, connections, pipelines, agent sync; agent pulls config from API;
+    MySQL source with a comparable srcPos; prerequisite checks).

@@ -42,6 +42,9 @@ public final class PostgresSourceProperties {
         p.setProperty("interval.handling.mode", "string");
         p.setProperty("hstore.handling.mode", "json");
         p.setProperty("binary.handling.mode", "base64");
+        // Adds the source column type/length/scale to each field's schema parameters, so writers can recreate
+        // NUMERIC(p,s) even though decimals travel as strings.
+        p.setProperty("column.propagate.source.type", ".*");
 
         p.setProperty("converter.schemas.enable", "true");
         p.setProperty("key.converter.schemas.enable", "true");
