@@ -167,6 +167,29 @@ public final class SnowflakeWriter implements BatchSink, AutoCloseable {
         }
     }
 
+    @Override
+    public void resetTable(String sourceTable) throws Exception {
+        String fq = sql.table(config.database(), config.schema(), BatchSink.targetName(sourceTable));
+        try (Statement s = connection().createStatement()) {
+            s.execute("TRUNCATE TABLE IF EXISTS " + fq);
+        }
+    }
+
+    @Override
+    public Long countRows(String sourceTable) throws Exception {
+        String fq = sql.table(config.database(), config.schema(), BatchSink.targetName(sourceTable));
+        String where = options.deleteMode() == WriteOptions.DeleteMode.SOFT ? " WHERE NOT " + sql.q(TargetTable.DELETED) : "";
+        try (Connection c = DriverManager.getConnection(config.jdbcUrl(), config.jdbcProperties());
+             Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM " + fq + where)) {
+            rs.next();
+            return rs.getLong(1);
+        } catch (SQLException e) {
+            if (e.getErrorCode() == 2003) return null; // object does not exist
+            throw e;
+        }
+    }
+
     private Connection connection() throws SQLException {
         if (conn == null || conn.isClosed()) {
             conn = DriverManager.getConnection(config.jdbcUrl(), config.jdbcProperties());

@@ -18,6 +18,8 @@ dependencies {
     implementation("io.debezium:debezium-api:$debezium")
     implementation("io.debezium:debezium-embedded:$debezium")
     implementation("io.debezium:debezium-connector-postgres:$debezium")
+    implementation("io.debezium:debezium-connector-mysql:$debezium")
+    implementation("io.debezium:debezium-storage-file:$debezium")
     implementation("com.fasterxml.jackson.core:jackson-databind:2.23.0")
     implementation("org.postgresql:postgresql:42.7.15")
     implementation("net.snowflake:snowflake-jdbc:4.4.1")
@@ -28,6 +30,7 @@ dependencies {
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
     testImplementation("org.testcontainers:testcontainers:2.0.5")
     testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
+    testImplementation("org.testcontainers:testcontainers-mysql:2.0.5")
     testImplementation("org.testcontainers:testcontainers-junit-jupiter:2.0.5")
 }
 

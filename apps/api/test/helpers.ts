@@ -13,7 +13,7 @@ import { randomId, type Clock } from "../src/util.ts";
  * Builds the full app against DynamoDB Local (a fresh table per test file). Requires DynamoDB Local on
  * DYNAMODB_ENDPOINT (default http://localhost:8000, i.e. `docker compose up dynamodb-local`).
  */
-export async function testApp(opts: { clock?: Clock; tokenRateLimit?: number; mount?: Parameters<typeof createApp>[0]["mount"] } = {}) {
+export async function testApp(opts: { clock?: Clock; tokenRateLimit?: number; mount?: (app: Parameters<NonNullable<Parameters<typeof createApp>[0]["mount"]>>[0], limiter: Parameters<NonNullable<Parameters<typeof createApp>[0]["mount"]>>[1], ctx: { services: ReturnType<typeof createServices>; db: ReturnType<typeof createEntities> }) => void } = {}) {
   const config = loadConfig({ DYNAMODB_ENDPOINT: process.env.DYNAMODB_ENDPOINT ?? "http://localhost:8000" });
   const table = `logbridge_test_${randomId(8)}`;
   const log = createLogger("error", {}, () => {});
@@ -35,7 +35,7 @@ export async function testApp(opts: { clock?: Clock; tokenRateLimit?: number; mo
     allowedOrigins: ["http://localhost:5173"],
     devLogin: true,
     tokenRateLimit: opts.tokenRateLimit ?? 1000,
-    ...(opts.mount ? { mount: opts.mount } : {}),
+    ...(opts.mount ? { mount: (a, l) => opts.mount!(a, l, { services, db }) } : {}),
   });
 
   const call = async (method: string, path: string, token?: string, body?: unknown, headers: Record<string, string> = {}) => {

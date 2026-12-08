@@ -43,10 +43,34 @@ public final class SrcPos {
         return pad(lastCommitLsn) + pad(lsn);
     }
 
-    static boolean isSnapshot(JsonNode source) {
+    public static boolean isSnapshot(JsonNode source) {
         String s = source.path("snapshot").asText("false");
         // "true", "first", "last", "first_in_data_collection", "last_in_data_collection" are initial-snapshot rows.
         return !s.equals("false") && !s.equals("incremental");
+    }
+
+    /**
+     * MySQL: the binlog is written in commit order, so (binlog file index, event position, row within event) is
+     * monotonic in stream order. Debezium's {@code source.pos} is the position of the current row event (not the
+     * transaction start), so two statements of one transaction get different positions. Layout:
+     * 10-digit file index + 20-digit position + 10-digit row = 40 digits, like Postgres.
+     */
+    public static String mysql(JsonNode source) {
+        if (isSnapshot(source)) return SNAPSHOT;
+        String file = source.path("file").asText("");
+        int dot = file.lastIndexOf('.');
+        if (dot < 0 || dot == file.length() - 1) throw new IllegalStateException("streaming event without a binlog file name");
+        long index = Long.parseLong(file.substring(dot + 1));
+        long pos = source.path("pos").asLong(-1);
+        long row = source.path("row").asLong(0);
+        if (pos < 0) throw new IllegalStateException("streaming event without a binlog position");
+        return padTo(index, 10) + pad(pos) + padTo(row, 10);
+    }
+
+    private static String padTo(long v, int width) {
+        String s = Long.toString(v);
+        if (s.length() > width) throw new IllegalStateException("value " + v + " does not fit in " + width + " digits");
+        return "0".repeat(width - s.length()) + s;
     }
 
     static String pad(long unsigned) {

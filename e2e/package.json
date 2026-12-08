@@ -7,9 +7,11 @@
     "workload": "tsx src/workload.ts",
     "compare": "tsx src/compare.ts",
     "kill-test": "tsx src/kill-test.ts",
+    "managed": "tsx src/managed.ts",
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "mysql2": "^3.26.1",
     "pg": "^8.23.1",
     "tsx": "^4.23.15"
   },

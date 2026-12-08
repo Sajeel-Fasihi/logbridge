@@ -8,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 /**
  * Turns Debezium JSON records (converter schemas enabled) into {@link ChangeEvent}s plus their {@link TableSchema}.
@@ -15,12 +16,29 @@ import java.util.Optional;
  */
 public final class EventNormalizer {
     private final ObjectMapper mapper;
+    private final Function<JsonNode, String> srcPos;
+    private final Function<JsonNode, String> tableName;
 
+    /** Postgres source (standalone mode and existing tests). */
     public EventNormalizer(ObjectMapper mapper) {
-        this.mapper = mapper;
+        this(mapper, SrcPos::postgres, s -> s.path("schema").asText() + "." + s.path("table").asText());
     }
 
-    public record Normalized(ChangeEvent event, TableSchema schema) {}
+    public EventNormalizer(ObjectMapper mapper, Function<JsonNode, String> srcPos, Function<JsonNode, String> tableName) {
+        this.mapper = mapper;
+        this.srcPos = srcPos;
+        this.tableName = tableName;
+    }
+
+    /**
+     * @param snapshot true for rows read by a snapshot (initial or blocking)
+     * @param snapshotMarker the raw {@code source.snapshot} value ("first", "last", "last_in_data_collection"...)
+     */
+    public record Normalized(ChangeEvent event, TableSchema schema, boolean snapshot, String snapshotMarker) {
+        public Normalized(ChangeEvent event, TableSchema schema) {
+            this(event, schema, false, "false");
+        }
+    }
 
     public Optional<Normalized> normalize(String keyJson, String valueJson) {
         if (valueJson == null) return Optional.empty(); // tombstone (disabled in config, but be defensive)
@@ -32,7 +50,7 @@ public final class EventNormalizer {
                 return Optional.empty();
             }
             JsonNode source = payload.path("source");
-            String table = source.path("schema").asText() + "." + source.path("table").asText();
+            String table = tableName.apply(source);
 
             JsonNode keyNode = keyJson == null ? null : mapper.readTree(keyJson).path("payload");
             if (keyNode == null || !keyNode.isObject() || keyNode.isEmpty()) {
@@ -44,15 +62,25 @@ public final class EventNormalizer {
                     table,
                     (ObjectNode) keyNode,
                     after.isObject() ? (ObjectNode) after : null,
-                    SrcPos.postgres(source),
+                    srcPos.apply(source),
                     source.path("ts_ms").asLong(payload.path("ts_ms").asLong()));
 
             TableSchema schema = new TableSchema(table, columns(value.path("schema")), keyColumns(mapper.readTree(keyJson).path("schema")));
-            return Optional.of(new Normalized(event, schema));
+            return Optional.of(new Normalized(event, schema, SrcPos.isSnapshot(source), source.path("snapshot").asText("false")));
         } catch (RuntimeException e) {
             throw e;
         } catch (Exception e) {
             throw new IllegalStateException("could not parse change record", e);
+        }
+    }
+
+    /** The {@code payload} of a JSON record with schemas enabled (or the whole value if there is no envelope). */
+    public JsonNode payload(String valueJson) {
+        try {
+            JsonNode v = mapper.readTree(valueJson);
+            return v.has("payload") ? v.get("payload") : v;
+        } catch (Exception e) {
+            return mapper.createObjectNode();
         }
     }
 
