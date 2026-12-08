@@ -71,7 +71,14 @@ class PostgresCaptureIT {
             Batcher batcher = new Batcher(config.pipelineId(), dataDir, Duration.ofSeconds(1), 50_000,
                     new BatchFileWriter(m), manifests::add, Clock.systemUTC());
 
-            var props = PostgresSourceProperties.build(config);
+            var settings = m.createObjectNode()
+                    .put("host", config.sourceHost()).put("port", config.sourcePort()).put("database", config.sourceDatabase())
+                    .put("user", config.sourceUser()).put("passwordEnv", "IT_PASSWORD").put("slotName", config.slotName());
+            var spec = new com.logbridge.agent.spec.PipelineSpec(config.pipelineId(), 1, "running",
+                    new com.logbridge.agent.spec.PipelineSpec.Endpoint("c", "postgres_source", settings, env::get),
+                    null, List.of(new com.logbridge.agent.spec.PipelineSpec.TableSpec("public.items", List.of(), List.of(), null)),
+                    1, 50_000, com.logbridge.agent.writer.WriteOptions.defaults(), "initial");
+            var props = new com.logbridge.agent.source.PostgresDialect().debeziumProperties(spec, dataDir);
             props.setProperty("heartbeat.interval.ms", "500");
             DebeziumEngine<ChangeEvent<String, String>> engine = DebeziumEngine.create(Json.class)
                     .using(props)

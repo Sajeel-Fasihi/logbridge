@@ -282,3 +282,21 @@ connectors need a public HTTPS URL; use a temporary tunnel only for that test.
     confirming in the live test. Snowflake soft-delete/history paths are snapshot-tested only.
   - Next: Day 3 (API: orgs, tokens, agents, connections, pipelines, agent sync; agent pulls config from API;
     MySQL source with a comparable srcPos; prerequisite checks).
+- 2026-12-08 (Milestone 3, branch `m3-control-plane` on top of `day2-writers`; PRs 1 and 2 open, unmerged).
+  - Done + verified: control-plane API (dev-login JWT sessions, API tokens read/write, agents, connections with
+    env-var-name secrets only, pipelines with configVersion/desiredState, agent sync with commands, audit log).
+  - Agent managed mode (LB_API_URL + LB_AGENT_TOKEN): AgentRuntime syncs every 15 s, PipelineManager reconciles
+    pipelines, CommandExecutor runs pause/resume, resync_table, run_validation, test_connection, list_tables,
+    check_prerequisites. Errors are masked (ErrorMasker) before leaving the agent. Without those env vars the agent
+    runs standalone from env config as before.
+  - MySQL source (MySqlDialect; srcPos = binlog file index(10) + pos(20) + row(10)), prerequisite checks for both
+    sources, row-count validation, resync_table = truncate + Debezium blocking snapshot via file signal (completion
+    from notification sink). Postgres resync after a restart needs `pg_logical_emit_message` nudge (idle source).
+  - MCP server at /mcp (`@modelcontextprotocol/server` 2.4.0): all 16 tools, 3 resources, 2 prompts, read/write
+    scopes, two-step resync confirmation (5 min, single use, same token), Origin check, per-token rate limit,
+    audit of every call.
+  - Tests: agent unit + integration (PostgresPipelineIT, MySqlPipelineIT incl. restart/resync/add-table); API 25,
+    contracts 9. `pnpm --filter @logbridge/e2e managed` (agent-managed compose profile) PASS: both sources,
+    3k/min workload, full compare zero diffs, validation, damage + resync, zero diffs.
+  - Note: API generates a random JWT_SECRET if unset, so sessions reset when the api container restarts.
+  - Next: Data Integration UI (apps/web), then the correctness suite/soak, docs, pricing page.

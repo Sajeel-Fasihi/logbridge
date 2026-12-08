@@ -18,6 +18,17 @@ const Env = z.object({
     .default("http://localhost:5173,http://localhost:8787")
     .transform((v) => v.split(",").map((s) => s.trim()).filter(Boolean)),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
+  /** HS256 secret for local dev sessions. If unset, a random one is generated at boot (sessions reset on restart). */
+  JWT_SECRET: z.string().min(32).optional(),
+  /** Enables POST /v1/auth/dev-login (local only; Cognito replaces it in AWS). */
+  DEV_LOGIN: z
+    .enum(["true", "false"])
+    .default("true")
+    .transform((v) => v === "true"),
+  /** URL agents use to reach this API (shown in the docker run one-liner). */
+  AGENT_API_URL: z.string().default("http://host.docker.internal:8787"),
+  AGENT_IMAGE: z.string().default("logbridge/agent:dev"),
+  TOKEN_RATE_LIMIT_PER_MIN: z.coerce.number().int().min(1).default(120),
 });
 
 export type Config = z.infer<typeof Env>;

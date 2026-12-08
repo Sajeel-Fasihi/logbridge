@@ -21,7 +21,10 @@ export const AgentCommand = z.discriminatedUnion("type", [
   z.object({ id: z.string(), type: z.literal("resync_table"), pipelineId: PipelineId, table: QualifiedTableName }),
   z.object({ id: z.string(), type: z.literal("run_validation"), pipelineId: PipelineId, tables: z.array(QualifiedTableName).optional() }),
   z.object({ id: z.string(), type: z.literal("test_connection"), connectionId: z.string() }),
+  z.object({ id: z.string(), type: z.literal("list_tables"), connectionId: z.string() }),
+  z.object({ id: z.string(), type: z.literal("check_prerequisites"), connectionId: z.string() }),
 ]);
+export type AgentCommandType = AgentCommand["type"];
 export type AgentCommand = z.infer<typeof AgentCommand>;
 
 export const CommandResult = z.object({

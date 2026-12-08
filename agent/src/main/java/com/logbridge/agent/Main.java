@@ -1,29 +1,23 @@
 package com.logbridge.agent;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.logbridge.agent.batch.BatchFileWriter;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.logbridge.agent.batch.BatchSink;
-import com.logbridge.agent.batch.Batcher;
-import com.logbridge.agent.capture.CaptureConsumer;
-import com.logbridge.agent.capture.PostgresSourceProperties;
-import com.logbridge.agent.event.EventNormalizer;
+import com.logbridge.agent.runtime.AgentRuntime;
+import com.logbridge.agent.runtime.PipelineManager;
+import com.logbridge.agent.runtime.PipelineRunner;
+import com.logbridge.agent.spec.PipelineSpec;
 import com.logbridge.agent.writer.BatchReader;
 import com.logbridge.agent.writer.WriteOptions;
 import com.logbridge.agent.writer.postgres.PostgresDestinationConfig;
 import com.logbridge.agent.writer.postgres.PostgresWriter;
 import com.logbridge.agent.writer.snowflake.SnowflakeConfig;
 import com.logbridge.agent.writer.snowflake.SnowflakeWriter;
-import io.debezium.engine.ChangeEvent;
-import io.debezium.engine.DebeziumEngine;
-import io.debezium.engine.format.Json;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Clock;
-import java.time.Duration;
+import java.util.List;
 import java.util.Map;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -55,60 +49,66 @@ public final class Main {
 
     private static void run() throws Exception {
         Map<String, String> env = System.getenv();
-        AgentConfig config = AgentConfig.fromEnv(env);
-        log.info("logbridge agent {} starting: {}", VERSION, config);
-        Files.createDirectories(config.dataDir().resolve("offsets"));
-
         ObjectMapper mapper = new ObjectMapper();
+        boolean keepBatches = Boolean.parseBoolean(env.getOrDefault("LB_KEEP_BATCHES", "false"));
+        String apiUrl = env.get("LB_API_URL");
+        String agentToken = env.get("LB_AGENT_TOKEN");
+        if (apiUrl != null && !apiUrl.isBlank() && agentToken != null && !agentToken.isBlank()) {
+            runManaged(apiUrl.trim(), agentToken.trim(), env, mapper, keepBatches);
+        } else {
+            runStandalone(env, mapper, keepBatches);
+        }
+    }
+
+    /** Pipelines, connections and commands come from the control plane; secrets from this process's env. */
+    private static void runManaged(String apiUrl, String token, Map<String, String> env, ObjectMapper mapper, boolean keepBatches) throws Exception {
+        Path dataDir = Path.of(env.getOrDefault("LB_DATA_DIR", "/data"));
+        log.info("logbridge agent {} starting in managed mode (data dir {})", VERSION, dataDir);
+        AgentRuntime runtime = new AgentRuntime(apiUrl, token, dataDir, mapper, env::get, keepBatches);
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            log.info("shutdown requested; stopping pipelines (unflushed events will be replayed on restart)");
+            runtime.shutdown();
+        }, "shutdown"));
+        runtime.run();
+    }
+
+    /** Day-1/2 mode: one Postgres pipeline configured entirely by LB_* env vars (used by the e2e kill test). */
+    private static void runStandalone(Map<String, String> env, ObjectMapper mapper, boolean keepBatches) throws Exception {
+        AgentConfig config = AgentConfig.fromEnv(env);
+        log.info("logbridge agent {} starting in standalone mode: {}", VERSION, config);
+        ObjectNode settings = mapper.createObjectNode();
+        settings.put("host", config.sourceHost());
+        settings.put("port", config.sourcePort());
+        settings.put("database", config.sourceDatabase());
+        settings.put("user", config.sourceUser());
+        settings.put("passwordEnv", env.getOrDefault("LB_SOURCE_PASSWORD_ENV", "PG_SOURCE_PASSWORD"));
+        settings.put("publicationName", config.publicationName());
+        settings.put("slotName", config.slotName());
+        WriteOptions options = WriteOptions.fromEnv(env);
+        PipelineSpec spec = new PipelineSpec(
+                config.pipelineId(), 1, "running",
+                new PipelineSpec.Endpoint("env", "postgres_source", settings, env::get),
+                new PipelineSpec.Endpoint("env", "env_destination", mapper.createObjectNode(), env::get),
+                config.tables().stream().map(t -> new PipelineSpec.TableSpec(t, List.of(), List.of(), null)).toList(),
+                config.batchIntervalSeconds(), config.maxEventsPerBatch(), options, "initial");
         Path batchDir = config.dataDir().resolve("batches").resolve(config.pipelineId());
         BatchSink sink = destination(env, mapper, batchDir);
+        PipelineManager manager = new PipelineManager(config.dataDir(), mapper, env::get, s -> sink, keepBatches, Clock.systemUTC());
 
-        Batcher batcher = new Batcher(
-                config.pipelineId(),
-                config.dataDir(),
-                Duration.ofSeconds(config.batchIntervalSeconds()),
-                config.maxEventsPerBatch(),
-                new BatchFileWriter(mapper),
-                sink,
-                Clock.systemUTC());
-        batcher.setKeepBatches(Boolean.parseBoolean(env.getOrDefault("LB_KEEP_BATCHES", "false")));
-
-        CountDownLatch done = new CountDownLatch(1);
-        AtomicBoolean failed = new AtomicBoolean(false);
-        DebeziumEngine<ChangeEvent<String, String>> engine = DebeziumEngine.create(Json.class)
-                .using(PostgresSourceProperties.build(config))
-                .notifying(new CaptureConsumer(new EventNormalizer(mapper), batcher))
-                .using((success, message, error) -> {
-                    if (!success) {
-                        failed.set(true);
-                        log.error("capture engine stopped: {}", message, error);
-                    } else {
-                        log.info("capture engine stopped: {}", message);
-                    }
-                    done.countDown();
-                })
-                .build();
-
-        ExecutorService executor = Executors.newSingleThreadExecutor(r -> new Thread(r, "capture"));
         AtomicBoolean shuttingDown = new AtomicBoolean(false);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             shuttingDown.set(true);
             log.info("shutdown requested; stopping engine (unflushed events will be replayed on restart)");
-            try {
-                engine.close();
-                done.await();
-                if (sink instanceof AutoCloseable c) c.close();
-            } catch (Exception e) {
-                log.warn("error during shutdown", e);
-            }
+            manager.stopAll();
         }, "shutdown"));
-
-        executor.execute(engine);
-        done.await();
-        executor.shutdown();
+        manager.runStandalone(spec);
+        PipelineRunner runner = manager.runner(spec.pipelineId());
+        while (!runner.awaitStopped(1, TimeUnit.SECONDS)) {
+            // capture runs on its own thread
+        }
         // A failed engine exits non-zero; the container restart policy brings it back and it resumes from offsets.
         // During a signal-driven shutdown the hook is still running, so just return and let the JVM finish it.
-        if (!shuttingDown.get()) System.exit(failed.get() ? 1 : 0);
+        if (!shuttingDown.get()) System.exit(runner.failed() ? 1 : 0);
     }
 
     private static BatchSink destination(Map<String, String> env, ObjectMapper mapper, Path batchDir) {

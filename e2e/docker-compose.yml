@@ -125,7 +125,27 @@ services:
       postgres-target:
         condition: service_healthy
 
+  # Managed mode: config comes from the API. Started by `pnpm --filter @logbridge/e2e managed`, which registers the
+  # agent and passes its token via LB_AGENT_TOKEN. Secrets stay here, referenced by env var name from connections.
+  agent-managed:
+    profiles: ["managed"]
+    build:
+      context: ../agent
+    environment:
+      LB_API_URL: http://api:8787
+      LB_AGENT_TOKEN: ${LB_AGENT_TOKEN:-}
+      LB_DATA_DIR: /data
+      PG_SOURCE_PASSWORD: ${PG_SOURCE_PASSWORD:-replicator}
+      MYSQL_SOURCE_PASSWORD: ${MYSQL_SOURCE_PASSWORD:-replicator}
+      PG_TARGET_PASSWORD: ${PG_TARGET_PASSWORD:-postgres}
+    volumes:
+      - agent-managed-data:/data
+    restart: unless-stopped
+    depends_on:
+      - api
+
 volumes:
+  agent-managed-data:
   pg-source-data:
   mysql-source-data:
   pg-target-data:

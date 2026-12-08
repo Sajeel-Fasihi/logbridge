@@ -98,6 +98,8 @@ public final class PostgresWriter implements BatchSink, AutoCloseable {
                     throw new IllegalStateException("destination table " + schema + "." + t.name() + " does not exist and createMissingTables is off");
                 }
                 try (Statement s = c.createStatement()) {
+                    // The destination schema is created too (needs CREATE on the database; checked by test_connection).
+                    s.execute("CREATE SCHEMA IF NOT EXISTS " + PostgresSql.q(schema));
                     s.execute(PostgresSql.createTable(schema, t, options));
                     if (options.changeHistory()) s.execute(PostgresSql.createChangesTable(schema, t));
                 }
@@ -191,6 +193,36 @@ public final class PostgresWriter implements BatchSink, AutoCloseable {
                 // nothing to do
             }
             conn = null;
+        }
+    }
+
+    @Override
+    public void resetTable(String sourceTable) throws Exception {
+        String name = BatchSink.targetName(sourceTable);
+        Connection c = connection();
+        try (Statement s = c.createStatement()) {
+            if (!existingColumns(c, config.schema(), name).isEmpty()) {
+                s.execute("TRUNCATE TABLE " + PostgresSql.qualified(config.schema(), name));
+                log.info("truncated {}.{} for re-snapshot", config.schema(), name);
+            }
+            c.commit();
+        } catch (Exception e) {
+            safeRollback(c);
+            throw e;
+        }
+    }
+
+    /** Uses its own short-lived connection: validation runs on the command thread, not the capture thread. */
+    @Override
+    public Long countRows(String sourceTable) throws Exception {
+        String name = BatchSink.targetName(sourceTable);
+        try (Connection c = DriverManager.getConnection(config.jdbcUrl(), config.user(), config.password())) {
+            if (existingColumns(c, config.schema(), name).isEmpty()) return null;
+            String where = options.deleteMode() == WriteOptions.DeleteMode.SOFT ? " WHERE NOT " + PostgresSql.q(TargetTable.DELETED) : "";
+            try (Statement s = c.createStatement(); ResultSet rs = s.executeQuery("SELECT count(*) FROM " + PostgresSql.qualified(config.schema(), name) + where)) {
+                rs.next();
+                return rs.getLong(1);
+            }
         }
     }
 
