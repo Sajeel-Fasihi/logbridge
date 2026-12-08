@@ -300,3 +300,19 @@ connectors need a public HTTPS URL; use a temporary tunnel only for that test.
     3k/min workload, full compare zero diffs, validation, damage + resync, zero diffs.
   - Note: API generates a random JWT_SECRET if unset, so sessions reset when the api container restarts.
   - Next: Data Integration UI (apps/web), then the correctness suite/soak, docs, pricing page.
+  - Later the same day: fixed a data-loss bug (commit 99e18a9, also on PR 3): Debezium notification records were
+    committed while nothing was buffered; their offset lacks the in-progress snapshot flag, so a restart after a
+    failed first flush skipped the initial snapshot. Notification records are never committed now (FailedFlushIT).
+    Postgres writer creates a missing destination schema.
+- 2026-12-08 (Milestone 4, branch `m4-web-ui` on top of `m3-control-plane`): Data Integration UI in apps/web
+  (React 19, Vite 8, TanStack Router/Query, Tailwind 4 with shadcn-style components, Recharts; lucide-react pinned
+  to 1.88.0 because pnpm's minimum-release-age gate rejected the newest release, do not loosen that gate).
+  - Screens: sign-in, Agents, Connections (+ new/detail with test, prerequisites, tables), Pipelines, New pipeline
+    wizard (tables + column exclusion, options), Pipeline detail (lag chart, per-table state, start/pause/resume,
+    add tables, re-sync with confirm, validation, errors), Errors, Activity log, API tokens & MCP setup.
+  - `web` compose service on :5173 (Vite dev server proxying /v1 and /mcp to the api container).
+  - Tests: 13 Vitest/Testing Library tests (fake REST API). Verified in the browser against the live stack:
+    UI-created agent + connections + pipeline, workload 3k/min, full compare zero diffs, validation, re-sync.
+  - Known: `auth.login` is always audited with channel ui; bundle is one 944 kB chunk (fine for beta).
+  - Next: correctness suite / soak (DoD: 1M rows, 10k changes/min for 30 min, p95 lag), docs (quickstart, MCP
+    guide), pricing page, GitHub Actions CI.

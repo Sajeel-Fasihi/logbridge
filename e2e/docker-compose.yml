@@ -91,6 +91,16 @@ services:
     depends_on:
       - dynamodb-local
 
+  web:
+    build:
+      context: ..
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: http://api:8787
+    ports: ["5173:5173"]
+    depends_on:
+      - api
+
   agent:
     build:
       context: ../agent
