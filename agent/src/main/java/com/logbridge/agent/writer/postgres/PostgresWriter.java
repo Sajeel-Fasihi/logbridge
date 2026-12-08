@@ -98,6 +98,8 @@ public final class PostgresWriter implements BatchSink, AutoCloseable {
                     throw new IllegalStateException("destination table " + schema + "." + t.name() + " does not exist and createMissingTables is off");
                 }
                 try (Statement s = c.createStatement()) {
+                    // The destination schema is created too (needs CREATE on the database; checked by test_connection).
+                    s.execute("CREATE SCHEMA IF NOT EXISTS " + PostgresSql.q(schema));
                     s.execute(PostgresSql.createTable(schema, t, options));
                     if (options.changeHistory()) s.execute(PostgresSql.createChangesTable(schema, t));
                 }

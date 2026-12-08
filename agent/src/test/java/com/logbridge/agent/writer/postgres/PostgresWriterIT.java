@@ -149,6 +149,18 @@ class PostgresWriterIT {
     }
 
     @Test
+    void missingDestinationSchemaIsCreated() throws Exception {
+        try (Connection c = conn(); Statement s = c.createStatement()) {
+            s.execute("DROP SCHEMA IF EXISTS fresh_schema CASCADE");
+        }
+        try (PostgresWriter w = new PostgresWriter(new PostgresDestinationConfig(pg.getHost(), pg.getMappedPort(5432), pg.getDatabaseName(),
+                pg.getUsername(), pg.getPassword(), "fresh_schema"), WriteOptions.defaults(), new BatchReader(M), dir)) {
+            w.apply(manifest(List.of(row("c", 1, "new", "1.00", 1)), Fixtures.orders()));
+            assertEquals(List.of("1|new"), rows("SELECT id, status FROM fresh_schema.orders"));
+        }
+    }
+
+    @Test
     void newSourceColumnIsAddedAutomatically() throws Exception {
         try (PostgresWriter w = writer("evolve", WriteOptions.defaults())) {
             w.apply(manifest(List.of(row("c", 1, "new", "1.00", 1)), Fixtures.orders()));

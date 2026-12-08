@@ -31,6 +31,7 @@ class ErrorMaskerTest {
         assertEquals("constraint", ErrorMasker.kind(new SQLException("x", "23505")));
         assertEquals("type_mismatch", ErrorMasker.kind(new SQLException("x", "22P02")));
         assertEquals("ddl", ErrorMasker.kind(new SQLException("x", "42P01")));
+        assertEquals("ddl", ErrorMasker.kind(new SQLException("x", "3F000")));
         assertEquals("unknown", ErrorMasker.kind(new IllegalStateException("x")));
     }
 

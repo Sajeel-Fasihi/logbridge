@@ -49,6 +49,11 @@ final class RunnerHarness {
     }
 
     PipelineSpec spec(int configVersion, List<String> tables) {
+        return spec(configVersion, tables, 1, Map.of());
+    }
+
+    /** excludeColumns: table -> excluded column names. */
+    PipelineSpec spec(int configVersion, List<String> tables, int batchIntervalSeconds, Map<String, List<String>> excludeColumns) {
         ObjectNode p = mapper.createObjectNode();
         p.put("id", pipelineId);
         p.put("configVersion", configVersion);
@@ -56,8 +61,14 @@ final class RunnerHarness {
         p.put("sourceConnectionId", source.path("id").asText());
         p.put("destinationConnectionId", destination.path("id").asText());
         ArrayNode ts = p.putArray("tables");
-        for (String t : tables) ts.addObject().put("table", t);
-        p.putObject("options").put("batchIntervalSeconds", 1).put("maxEventsPerBatch", 50_000);
+        for (String t : tables) {
+            ObjectNode o = ts.addObject().put("table", t);
+            if (excludeColumns.containsKey(t)) {
+                ArrayNode ex = o.putArray("excludeColumns");
+                excludeColumns.get(t).forEach(ex::add);
+            }
+        }
+        p.putObject("options").put("batchIntervalSeconds", batchIntervalSeconds).put("maxEventsPerBatch", 50_000);
         Map<String, JsonNode> conns = Map.of(source.path("id").asText(), source, destination.path("id").asText(), destination);
         return PipelineSpec.fromControlPlane(p, conns, env::get);
     }

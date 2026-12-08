@@ -87,8 +87,12 @@ public final class CaptureConsumer implements DebeziumEngine.ChangeConsumer<Chan
                 if (!n.get().snapshot()) listener.onStreaming();
             } else if (r.destination() != null && r.destination().startsWith("__debezium-heartbeat")) {
                 listener.onStreaming();
-            } else if (com.logbridge.agent.source.Common.NOTIFICATION_TOPIC.equals(r.destination()) && r.value() != null) {
-                listener.onNotification(normalizer.payload(r.value()));
+            } else if (com.logbridge.agent.source.Common.NOTIFICATION_TOPIC.equals(r.destination())) {
+                // Never commit a notification's offset: it is not a log position. The "snapshot started"
+                // notification carries an offset without the in-progress snapshot flag, so committing it made a
+                // restart skip an initial snapshot whose rows had not been applied (lost data).
+                if (r.value() != null) listener.onNotification(normalizer.payload(r.value()));
+                continue;
             }
             uncommitted.add(r);
         }

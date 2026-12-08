@@ -54,7 +54,7 @@ public final class ErrorMasker {
         if (state.equals("42501") || state.startsWith("28")) return "permission";
         if (state.startsWith("23")) return "constraint";
         if (state.startsWith("22")) return "type_mismatch";
-        if (state.startsWith("42")) return "ddl";
+        if (state.startsWith("42") || state.startsWith("3F")) return "ddl";
         return "unknown";
     }
 }
